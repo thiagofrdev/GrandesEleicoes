@@ -1,0 +1,35 @@
+# Simula os dois PCs nesta máquina: cada container faz o papel de um PC.
+# Uso: docker compose up --build
+#   PC ímpar (Thiago): http://localhost:8001
+#   PC par (colega):   http://localhost:8002
+# Mudou o backend? docker compose restart
+# Mudou o front? Só recarregar a página (F5).
+
+name: grandes-eleicoes
+
+services:
+  pc-impar:
+    build: ./hospedeiro
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./hospedeiro/app:/app/app:ro
+      - ./frontend:/frontend:ro
+    environment:
+      PARIDADE: impar
+      DIR_FRONTEND: /frontend
+      NOME_HOSPEDEIRO: PC Thiago (ímpares)
+      OUTRO_URL: http://pc-par:8000
+
+  pc-par:
+    build: ./hospedeiro
+    ports:
+      - "8002:8000"
+    volumes:
+      - ./hospedeiro/app:/app/app:ro
+      - ./frontend:/frontend:ro
+    environment:
+      PARIDADE: par
+      DIR_FRONTEND: /frontend
+      NOME_HOSPEDEIRO: PC colega (pares)
+      OUTRO_URL: http://pc-impar:8000
