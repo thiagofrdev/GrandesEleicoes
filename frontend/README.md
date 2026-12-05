@@ -4,6 +4,8 @@ Esta pasta é do **front**. O backend já funciona: falta o painel que mostra a 
 
 Trabalhe na branch **`frontend`** e mexa só nesta pasta.
 
+> **Protótipo:** abra o [`prototipo.html`](prototipo.html) direto no navegador (duplo clique) para ver mais ou menos como o painel pode ficar. Ele usa **dados simulados** e não precisa do backend. No fim do arquivo, a "Parte 2" mostra o que o painel de verdade faz e onde entram os `fetch` para a API. Fique à vontade para mudar o visual; ele é só uma referência.
+
 ## O que o painel precisa mostrar
 
 1. **Os 16 nós numa grade** (8 por linha fica bom), cada um com:
