@@ -26,8 +26,9 @@ class Coordenador:
         resposta = await self.rede.perguntar(self.id, c, "PING_COORD")
         if self.vivo and self.papel == "superpar" and self.coordenador == c:
             if resposta is None or not resposta.get("coord"):
+                motivo = "não responde" if resposta is None else "deixou de ser o coordenador"
                 self.rede.evento(
-                    f"Superpar {self.id} percebeu que o coordenador {c} não responde: "
+                    f"Superpar {self.id} percebeu que o coordenador {c} {motivo}: "
                     f"eleição só entre os superpares.",
                     "eleicao",
                 )

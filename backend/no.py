@@ -84,8 +84,8 @@ class No(Fichas, Grupo, EleicaoGrupo, Coordenador):
         self.em_eleicao = None         # None, "grupo" ou "coord"
         self.ultima_eleicao = 0.0
         self.grupo_vencido = None      # grupo cuja eleição eu venci
-        self.resolvidos = set()
-        self.outros_sp = set()         # superpares que me procuraram (ainda fora do meu gossip)        # grupos órfãos cuja eleição já terminou para mim
+        self.resolvidos = set()        # grupos órfãos cuja eleição já terminou para mim
+        self.outros_sp = set()         # superpares que me procuraram (ainda fora do meu gossip)
         self.forca = (0.0, 0.0)
         self.sem_vaga = {}             # (se coordenador) nós que não acharam vaga
         self.pendencia = (None, 0.0)   # (se coordenador) falta/sobra de fichas e desde quando

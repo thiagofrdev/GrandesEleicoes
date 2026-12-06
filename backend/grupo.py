@@ -81,6 +81,10 @@ class Grupo:
         prazo = 3 * self.cfg.heartbeat + 3 * self.cfg.escala + 0.5
         for c in [c for c, info in self.clientes.items() if t - info["t"] > prazo]:
             del self.clientes[c]
+            # Só para o texto do painel: o nó caiu mesmo ou só parou de mandar PING
+            # (por exemplo, porque virou superpar ou entrou em outro grupo)?
+            if self.rede.nos[c].vivo:
+                continue
             self.rede.evento(
                 f"Superpar {self.id} parou de receber PING do nó {c} e o tirou do grupo "
                 f"(nó normal caiu: ninguém precisa de eleição).",
