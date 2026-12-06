@@ -110,7 +110,11 @@ GrandesEleicoes/
 │   ├── Dockerfile
 │   ├── servidor.py       # rotas HTTP e entrada do programa
 │   ├── rede.py           # entrega mensagens (latência = distância), métricas e eventos
-│   ├── no.py             # O NÓ: fichas, repulsão, gossip e as eleições (comece por aqui)
+│   ├── no.py             # O NÓ: estado, ciclo de vida e entrada das mensagens (comece por aqui)
+│   ├── fichas.py         # fichas, gossip e repulsão (quem vira superpar)
+│   ├── grupo.py          # entrar no grupo do superpar mais próximo e heartbeat
+│   ├── eleicao_grupo.py  # eleição quando o superpar do grupo cai
+│   ├── coordenador.py    # coordenador que mantém a quantidade de superpares
 │   └── config.py         # parâmetros
 └── frontend/             # painel (HTML, CSS e JS puros)
     ├── index.html
