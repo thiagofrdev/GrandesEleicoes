@@ -1,153 +1,158 @@
 # Grandes Eleições: eleições em sistemas de grande escala
 
 > **Sistemas Distribuídos (IFBA)**
-> Demonstração de eleição de líder entre nós espalhados em dois PCs.
+> Simulação interativa da seleção de superpares em redes peer-to-peer
+> (Tanenbaum & van Steen, seção 6.5.3, com base em Lo et al., 2005).
 
-## O que é
+## A ideia
 
-Vários **nós** (16, por padrão) divididos entre **dois PCs**, alternando:
+Os algoritmos clássicos (Valentão, anel) elegem **um** líder e trocam mensagens com todo mundo: no pior caso o Valentão gasta perto de n² mensagens. Em sistemas grandes, o problema é outro: **escolher vários superpares**, cada um atendendo um grupo de nós normais, de modo que:
 
-| PC | Nós |
+| Requisito (Lo et al.) | Como aparece no projeto |
 |---|---|
-| PC do Thiago (ímpares) | 1, 3, 5, 7, 9, 11, 13, 15 |
-| PC da colega (pares) | 0, 2, 4, 6, 8, 10, 12, 14 |
+| 1. Nós normais com **baixa latência** até o superpar | A latência é a distância no grafo. Cada nó entra no superpar mais próximo que tem vaga e troca de grupo se aparecer um bem mais perto. |
+| 2. Superpares **bem distribuídos** | Fichas com **força de repulsão** (Figura 6.22). |
+| 3. **Porção predefinida** de superpares | Por padrão, 1 superpar a cada 6 nós. O coordenador cria ou recolhe fichas para manter essa porção. |
+| 4. **Limite** de nós por superpar | O superpar recusa novos nós quando está cheio (padrão: 8). |
 
-Os nós escolhem um **líder** sozinhos, sem ninguém de fora decidir. Quando o líder cai, eles percebem e elegem outro. Um **painel web** mostra tudo ao vivo (em construção, veja [`frontend/README.md`](frontend/README.md)).
-
-**Fase 0 (atual):** um único **Valentão (Bully)** entre todos os nós. Ele funciona, mas gera muitas mensagens, e é esse problema que a Fase 1 (superpeers) resolve.
+O painel mostra esses quatro requisitos medidos ao vivo.
 
 ## Como funciona
 
-### As mensagens
+### Fichas e repulsão (o algoritmo do texto)
 
-Toda mensagem é uma **pergunta que recebe resposta**. Nó morto não responde.
+1. Existem N fichas, distribuídas no início por N nós escolhidos ao acaso. Nenhum nó pode ter mais de uma.
+2. Cada portador espalha a posição da sua ficha por **gossip**: manda aos vizinhos, que repassam aos vizinhos deles, e assim por diante.
+3. Com o que recebeu pelo gossip, o portador calcula a **força de repulsão** das outras fichas. Se ela passar de um limiar, ele entrega a ficha ao vizinho que fica na direção da força (a seta laranja no painel).
+4. Quem segura a ficha **parada por 2 s** se promove a **superpar** (o anel laranja em volta do nó mostra esse tempo).
+5. Os nós normais pedem para entrar (`JUNTAR`) no superpar mais próximo que tenha vaga.
 
-| Mensagem | Significado | Resposta |
-|---|---|---|
-| `ELEICAO` | "Estou convocando uma eleição. Você, que tem ID maior, está vivo?" | `OK` |
-| `COORDENADOR` | "Eu sou o novo líder." | (recebido) |
-| `PING` | "Você ainda é o líder?" (heartbeat) | sim / não |
+As bordas do espaço também empurram as fichas. Sem isso, a repulsão levaria todas para os cantos, longe dos nós do meio.
 
-### O algoritmo do Valentão
+### Quando um superpar cai: eleição só no grupo dele
 
-1. A cada 3 s, cada nó manda `PING` ao líder. Sem resposta, ele convoca uma eleição.
-2. Na eleição, o nó manda `ELEICAO` para **todos os IDs maiores** que o seu.
-3. **Ninguém maior respondeu?** Ele vence e manda `COORDENADOR` para todos.
-4. **Alguém maior respondeu `OK`?** Esse nó maior assume a eleição (volta ao passo 2), e o menor só espera o anúncio.
-5. No fim, **o maior nó vivo** sempre vira o líder.
-6. Quando um nó **volta à vida**, ele convoca uma eleição. Se for o maior, toma a liderança.
+1. Os nós do grupo mandam `PING` ao superpar a cada 1 s. Sem resposta, o nó fica **órfão**.
+2. Os órfãos fazem uma eleição **só entre eles**: um Valentão pela **aptidão** (maior capacidade, com o ID como desempate). As mensagens são `ELEICAO`, `OK` e `NOVO_SUPERPAR`.
+3. O vencedor herda a ficha do superpar que caiu e vira o novo superpar. Se ele estiver mal posicionado, a repulsão ainda pode passar a ficha adiante.
+4. **O resto da rede não troca nenhuma mensagem de eleição.** O painel compara o custo real com o de um Valentão envolvendo todos os nós.
 
-### Mesmo PC ou outro PC
+A queda de um **nó normal** não provoca eleição: o superpar só percebe que parou de receber `PING` e o tira do grupo.
 
-O nó não sabe onde o outro está. Ele chama `rede.enviar(...)`, e a rede decide:
+### O coordenador (mantém a porção de superpares)
 
-- Destino **no mesmo PC**: chama o nó direto.
-- Destino **no outro PC**: faz um `POST /mensagem` para o outro PC.
+Os superpares elegem entre si um **coordenador**, usando o Valentão pelo ID (`ELEICAO_SP`, `COORDENADOR`). A cada 2 s ele compara o número de fichas com o alvo:
 
-Como os IDs alternam entre os PCs, **toda eleição passa pela rede**.
+- **faltam** superpares (entraram nós, ou alguém não achou vaga): cria uma ficha num nó aleatório, e a repulsão leva essa ficha a um bom lugar;
+- **sobram** superpares (muitos nós caíram): pede ao superpar com o menor grupo que devolva a ficha (`DISSOLVER`).
+
+Ele só age se a situação durar alguns segundos, porque o gossip demora para refletir quedas e promoções.
+
+### A outra técnica do texto: DHT
+
+A aba **Visão DHT** mostra a técnica baseada em DHT. Cada nó tem uma chave de 8 bits. Com N superpares desejados, os primeiros k = ⌈log₂ N⌉ bits definem a região. O superpar de um nó é o responsável por `chave AND máscara` (o sucessor dessa chave no anel). Derrube o superpar de uma região e a responsabilidade passa sozinha para o próximo nó vivo. Essa aba é calculada no navegador a partir dos nós vivos: serve para comparar as duas técnicas.
+
+## Precisa de duas máquinas?
+
+**Não.** Tudo roda em uma máquina e em um único processo. Cada nó é um ator independente: ele guarda o próprio estado e só fala com os outros por mensagens. A rede entrega essas mensagens com atraso proporcional à distância e não entrega nada para nó derrubado (quem perguntou espera um timeout). Nenhum nó lê o estado de outro. O que é "visão global" (métricas, contadores, eventos) serve só para o painel.
+
+Duas máquinas não mudariam o algoritmo. Só trariam problemas de rede e firewall no dia da apresentação.
+
+## Como rodar
+
+O projeto usa **só a biblioteca padrão do Python** (3.10 ou mais novo). Não precisa de `pip install`.
+
+### Sem Docker
+
+Na pasta do projeto:
+
+```powershell
+python backend/servidor.py
+```
+
+Abra http://localhost:8000. Para usar outra porta: `$env:PORTA="9000"; python backend/servidor.py` (no Linux/macOS: `PORTA=9000 python3 backend/servidor.py`).
+
+### Com Docker
+
+```powershell
+docker compose up --build
+```
+
+Abra http://localhost:8000. Para desligar: `Ctrl+C` e depois `docker compose down`.
+
+Mudou o backend? `docker compose restart` (ou pare e rode de novo o `python`). Mudou o front? Basta recarregar a página.
+
+## Como usar o painel
+
+- **Arrastar um nó** muda a posição dele, e portanto as latências. As fichas podem se mover e os nós podem trocar de grupo.
+- **Clicar** seleciona um nó. **Arrastar no fundo** seleciona vários. **Delete** (ou o botão *Derrubar*) derruba os selecionados.
+- **+ Adicionar nó** cria um nó novo no ponto em que você clicar.
+- **Forças** mostra as setas de repulsão e a zona de cada ficha. **Vizinhos** mostra as ligações da rede de sobreposição. **Gossip** mostra as mensagens `FICHA` (são muitas).
+- Os **parâmetros** (porção de superpares, limite por superpar e velocidade da latência) mudam com a simulação rodando.
+
+## Roteiro de demonstração
+
+1. Abra o painel e espere uns 10 s: as fichas se espalham, viram superpares e os grupos se formam (requisitos 1 a 4 ficam com ✓).
+2. **Derrube um superpar**: só os nós do grupo dele piscam em vermelho. O cartão "Última eleição" mostra quem percebeu a queda, quem venceu, o tempo e as mensagens, comparadas com um Valentão global.
+3. **Derrube o coordenador**: os superpares fazem a eleição entre eles (roxo), e o grupo dele também elege um substituto.
+4. **Derrube um nó normal**: não há eleição, o superpar apenas o tira do grupo.
+5. **Arraste nós** para um canto vazio: os nós próximos trocam de superpar, e a repulsão pode criar um superpar ali.
+6. Mude para **1 a cada 4 nós**: o coordenador cria fichas novas e a repulsão as posiciona.
+7. Selecione vários nós com uma caixa e derrube todos de uma vez: o coordenador recolhe as fichas que sobraram.
+8. Abra a **Visão DHT**, selecione um nó e veja a conta `chave AND máscara`. Derrube o superpar de uma região e veja o sucessor assumir.
 
 ## Estrutura
 
 ```
 GrandesEleicoes/
 ├── README.md
-├── docker-compose.yml        # simula os dois PCs nesta máquina (um container para cada)
-├── hospedeiro/               # BACKEND: o programa que roda em cada PC
-│   ├── Dockerfile            # Python + bibliotecas (o código entra por volume)
-│   ├── requirements.txt      # para rodar sem Docker
-│   └── app/
-│       ├── main.py           # rotas HTTP e criação dos nós deste PC
-│       ├── no.py             # O NÓ E O ALGORITMO DO VALENTÃO (comece por aqui)
-│       └── rede.py           # entrega a mensagem: direto ou por HTTP
-└── frontend/                 # FRONT: o painel (HTML, CSS e JS puros)
-    └── README.md             # o que o painel precisa mostrar e como usar a API
+├── docker-compose.yml
+├── backend/              # simulação + servidor HTTP (Python puro)
+│   ├── Dockerfile
+│   ├── servidor.py       # rotas HTTP e entrada do programa
+│   ├── rede.py           # entrega mensagens (latência = distância), métricas e eventos
+│   ├── no.py             # O NÓ: fichas, repulsão, gossip e as eleições (comece por aqui)
+│   └── config.py         # parâmetros
+└── frontend/             # painel (HTML, CSS e JS puros)
+    ├── index.html
+    ├── estilo.css
+    └── painel.js         # grafo SVG, animação das mensagens, visão DHT
 ```
 
-### Rotas de cada PC
+## Mensagens
+
+| Mensagem | De → para | Para quê |
+|---|---|---|
+| `FICHA` | portador → vizinhos (gossip) | Posição da ficha, se o portador é superpar, quantos clientes tem e quem é o coordenador |
+| `PASSA_FICHA` / `ACEITA` / `RECUSA` | portador → vizinho | Mover a ficha na direção da força |
+| `JUNTAR` / `ACEITO` / `RECUSADO` / `SAIR` | nó → superpar | Entrar ou sair de um grupo (recusa quando está cheio) |
+| `PING` / `PONG` | nó → superpar | Heartbeat. O `PONG` traz a lista do grupo, usada na eleição |
+| `REBAIXADO` | superpar → clientes | "Passei a ficha, procurem outro superpar" |
+| `ELEICAO` / `OK` / `NAO` | órfão → órfãos mais aptos | Eleição no grupo que perdeu o superpar |
+| `NOVO_SUPERPAR` / `CIENTE` | vencedor → órfãos | Anúncio do novo superpar |
+| `ELEICAO_SP` / `COORDENADOR` / `PING_COORD` | superpar → superpares | Eleição e heartbeat do coordenador |
+| `NOVA_FICHA` / `DISSOLVER` / `SEM_VAGA` | coordenador ↔ nós | Manter a porção de superpares |
+
+## Rotas da API
 
 | Rota | Para quê |
 |---|---|
-| `GET /` | Painel (o `index.html` da pasta `frontend/`) |
-| `GET /docs` | Testar todas as rotas pelo navegador |
-| `POST /mensagem` | Recebe uma mensagem do outro PC: `{"de": 3, "para": 14, "tipo": "ELEICAO"}` |
-| `GET /estado` | Nós deste PC (vivo, líder, em eleição) e contadores de mensagens |
-| `GET /estado-geral` | Junta os dois PCs (é o que o painel usa) |
-| `POST /nos/{id}/derrubar` e `/reviver` | Derruba ou revive um nó (repassa ao outro PC se o nó for de lá) |
-| `POST /reviver-todos` e `/zerar` | Revive todos os nós ou zera os contadores (nos dois PCs) |
+| `GET /estado?desde=N&gossip=0` | Tudo o que o painel desenha (nós, mensagens novas, métricas, eventos) |
+| `POST /nos/{id}/derrubar`, `/reviver`, `/mover` (`{"x":..,"y":..}`) | Ações em um nó |
+| `POST /nos` (`{"x":..,"y":..}`) | Adiciona um nó |
+| `POST /derrubar`, `/reviver` (`{"ids":[..]}`) | Ações em vários nós |
+| `POST /reviver-todos`, `/zerar`, `/reiniciar` (`{"total":30}`) | Controles gerais |
+| `POST /config` (`{"proporcao":..,"limite":..,"escala":..}`) | Parâmetros |
 
-## Como rodar (um PC, com Docker)
+## Simplificações (vale citar na apresentação)
 
-Cada container faz o papel de um PC.
-
-1. Abra o Docker Desktop e espere o motor iniciar.
-2. Na pasta do projeto:
-   ```powershell
-   docker compose up --build
-   ```
-3. Abra no navegador:
-   - http://localhost:8001 (PC ímpar)
-   - http://localhost:8002 (PC par)
-
-   Os dois mostram a mesma coisa, porque cada um pergunta o estado do outro. Enquanto o painel não fica pronto, use http://localhost:8001/docs.
-4. Desligar: `Ctrl+C` e depois `docker compose down`.
-
-**Mudou o backend?** Não precisa de rebuild: `docker compose restart`. **Mudou o front?** Só recarregar a página.
-
-> O código entra no container por **volume**, não por cópia. O OneDrive transforma os arquivos da pasta num tipo especial que o Docker no Windows não consegue copiar no build.
-
-### Sem Docker (dois terminais)
-
-```powershell
-cd hospedeiro
-pip install -r requirements.txt
-
-# terminal 1
-$env:PARIDADE="impar"; $env:OUTRO_URL="http://localhost:8002"; uvicorn app.main:app --port 8001
-
-# terminal 2
-$env:PARIDADE="par"; $env:OUTRO_URL="http://localhost:8001"; uvicorn app.main:app --port 8002
-```
-
-## Como demonstrar
-
-Pelo painel (quando estiver pronto) ou pelo `/docs`:
-
-1. Em poucos segundos, todos os nós apontam para o **15** como líder.
-2. **Derrube o líder** (`POST /nos/15/derrubar`): em 1 a 4 s os nós percebem, fazem a eleição e o **14** vira o líder.
-3. Derrube o 14: o 13 assume.
-4. **Reviva todos** (`POST /reviver-todos`): o 15 volta e toma a liderança.
-5. Derrube um nó que não seja o líder: nada acontece, porque ninguém precisa dele para eleger.
-6. Desligue um "PC" inteiro (`docker compose stop pc-impar`): os nós pares elegem o 14. Religue (`docker compose start pc-impar`): o 15 retoma.
-
-## Branches
-
-| Branch | Para quê |
-|---|---|
-| `main` | Versão que **funciona**. Só recebe merge de `backend` e `frontend` quando a mudança estiver testada |
-| `backend` | Mudanças em `hospedeiro/` (e `docker-compose.yml`) |
-| `frontend` | Mudanças em `frontend/` |
-
-O backend e o front se encontram só pela API (as rotas acima). Se precisar mudar uma rota ou um campo do `/estado-geral`, combine antes e atualize o `frontend/README.md`.
-
-Antes de começar o dia: `git pull origin main` na sua branch, para pegar o que já foi juntado.
-
-## Variáveis
-
-| Variável | Para quê | Padrão |
-|---|---|---|
-| `PARIDADE` | `impar` ou `par`: quais nós este PC roda | `impar` |
-| `OUTRO_URL` | Endereço do outro PC (IP, nome do container ou link do túnel) | (vazio) |
-| `NOME_HOSPEDEIRO` | Nome que aparece no painel | `PC impar` / `PC par` |
-| `TOTAL_NOS` | Quantos nós no total (os dois PCs precisam usar o mesmo valor) | `16` |
-
-## Próximas fases
-
-- **Fase 1:** superpeers. Os nós são divididos em grupos, cada grupo elege o seu superpeer, e só os superpeers elegem o líder geral. Quando um superpeer cai, só o grupo dele reage.
-- **Fase 2:** dois PCs de verdade, pelo túnel da Cloudflare.
+- A posição de cada nó é dada, como se viesse de um sistema de coordenadas tipo GPS, citado no texto. Não calculamos coordenadas a partir de medições de latência.
+- A rede de sobreposição liga cada nó aos 4 mais próximos e é refeita na hora quando um nó cai ou se move.
+- O gossip é uma inundação com deduplicação (cada notícia é repassada uma vez por nó). No artigo original o gossip é periódico e parcial.
+- A eleição dentro do grupo órfão usa o Valentão por aptidão, e o coordenador é um acréscimo nosso para manter o requisito 3. O texto não define esses dois pontos.
 
 ## Colaboradores
 
 | Nome | GitHub |
 |---|---|
 | Thiago Ferreira Ribeiro | [@thiagofrdev](https://github.com/thiagofrdev) |
-| (colega) | |
+| GabryelleBeatriz Duarte Moraes | [@GabryelleDart](https://github.com/GabryelleDart) |

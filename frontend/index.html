@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Eleições em sistemas de grande escala</title>
+  <link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Eleições em sistemas de grande escala</h1>
+      <p>Seleção de superpares com fichas e força de repulsão</p>
+    </div>
+    <div id="conexao" class="conexao">conectando…</div>
+  </header>
+
+  <main>
+    <section class="palco">
+      <div class="barra">
+        <div class="abas">
+          <button class="aba ativa" data-aba="grafo">Espaço geométrico (fichas)</button>
+          <button class="aba" data-aba="dht">Visão DHT (primeiros k bits)</button>
+        </div>
+        <div class="opcoes">
+          <label><input type="checkbox" data-opc="forcas" checked> forças</label>
+          <label><input type="checkbox" data-opc="vizinhos"> vizinhos</label>
+          <label><input type="checkbox" data-opc="gossip"> gossip</label>
+          <label><input type="checkbox" data-opc="capacidade" checked> capacidade</label>
+          <button id="btn-adicionar" class="leve">+ Adicionar nó</button>
+        </div>
+      </div>
+
+      <div class="quadro">
+        <svg id="grafo" viewBox="0 0 1000 620" preserveAspectRatio="xMidYMid meet"></svg>
+        <div id="barra-selecao" class="barra-selecao" hidden></div>
+        <div id="dica" class="dica"></div>
+      </div>
+
+      <div class="legenda" id="legenda-grafo">
+        <span><i class="bola sp"></i>superpar (cor = grupo)</span>
+        <span><i class="bola normal"></i>nó normal</span>
+        <span><i class="bola sem"></i>sem grupo</span>
+        <span><i class="losango"></i>ficha (anel = tempo até virar superpar)</span>
+        <span><i class="anel coord"></i>coordenador</span>
+        <span><i class="anel eleicao"></i>em eleição</span>
+        <span><i class="bola morto"></i>derrubado</span>
+        <span><i class="seta"></i>força de repulsão</span>
+      </div>
+      <div class="legenda msgs" id="legenda-msgs">
+        Mensagens:
+        <span><i class="ponto" style="background:#ef4444"></i>eleição no grupo</span>
+        <span><i class="ponto" style="background:#8b5cf6"></i>eleição do coordenador</span>
+        <span><i class="ponto" style="background:#eab308"></i>fichas</span>
+        <span><i class="ponto" style="background:#0ea5e9"></i>entrar/sair do grupo</span>
+        <span><i class="ponto" style="background:#94a3b8"></i>heartbeat</span>
+      </div>
+      <p class="ajuda" id="ajuda-grafo">
+        <b>Arraste</b> um nó para mudar a posição (a latência é a distância).
+        <b>Clique</b> para selecionar, ou arraste no fundo para selecionar vários.
+        <b>Delete</b> derruba os selecionados.
+      </p>
+      <p class="ajuda" id="ajuda-dht" hidden>
+        Cada nó tem uma chave de 8 bits. Com N superpares, os primeiros k = ⌈log₂N⌉ bits definem a região.
+        O superpar de um nó é o nó responsável por <code>chave AND máscara</code> (o sucessor dessa chave no anel).
+        Derrube o superpar de uma região e a responsabilidade passa sozinha para o próximo nó vivo.
+      </p>
+
+      <div class="abaixo">
+        <div class="cartao">
+          <h2>Parâmetros</h2>
+          <label class="param">Superpares (requisito 3)
+            <select id="in-proporcao">
+              <option value="0.25">1 a cada 4 nós</option>
+              <option value="0.2">1 a cada 5 nós</option>
+              <option value="0.1666667" selected>1 a cada 6 nós</option>
+              <option value="0.125">1 a cada 8 nós</option>
+              <option value="0.1">1 a cada 10 nós</option>
+            </select>
+          </label>
+          <label class="param">Máx. de nós por superpar (requisito 4)
+            <input id="in-limite" type="number" min="2" max="30" value="8">
+          </label>
+          <label class="param">Latência <span id="lbl-escala">×1</span>
+            <input id="in-escala" type="range" min="0.25" max="3" step="0.25" value="1">
+          </label>
+        </div>
+
+        <div class="cartao" id="contadores"></div>
+        <div class="cartao" id="eventos"></div>
+      </div>
+    </section>
+
+    <aside>
+      <div class="cartao" id="situacao"></div>
+      <div class="cartao" id="detalhe" hidden></div>
+      <div class="cartao" id="cartao-dht" hidden></div>
+      <div class="cartao" id="eleicao"></div>
+      <div class="cartao" id="requisitos"></div>
+
+      <div class="cartao">
+        <h2>Ações</h2>
+        <div class="botoes">
+          <button data-acao="derrubar-sp">Derrubar um superpar</button>
+          <button data-acao="derrubar-coord">Derrubar o coordenador</button>
+          <button data-acao="reviver-todos" class="leve">Reviver todos</button>
+          <button data-acao="zerar" class="leve">Zerar contadores</button>
+        </div>
+        <div class="linha">
+          <label>Reiniciar com <input id="in-total" type="number" min="4" max="120" value="30"> nós</label>
+          <button data-acao="reiniciar" class="leve curto">Reiniciar</button>
+        </div>
+        <p class="aviso" id="aviso"></p>
+      </div>
+    </aside>
+  </main>
+
+  <script src="painel.js"></script>
+</body>
+</html>
