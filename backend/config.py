@@ -1,7 +1,7 @@
 """Parâmetros da simulação.
 
-Os valores podem ser mudados pelo painel (proporção, limite e latência)
-ou por variáveis de ambiente antes de iniciar.
+Os três primeiros podem ser mudados por variáveis de ambiente antes de
+iniciar (veja o docker-compose.yml); o resto fica fixo aqui.
 """
 
 import math
