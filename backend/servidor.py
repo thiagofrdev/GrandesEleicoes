@@ -49,25 +49,56 @@ def rotear(metodo, caminho, query, corpo):
 
     if metodo == "GET" and caminho == "/estado":
         desde = int(query.get("desde", ["0"])[0] or 0)
-        return 200, rede.estado(desde)
+        gossip = query.get("gossip", ["0"])[0] == "1"
+        return 200, rede.estado(desde, gossip)
 
     if metodo == "POST":
-        # /nos/{id}/derrubar  ou  /nos/{id}/reviver
         if partes[:1] == ["nos"] and len(partes) == 3:
             id_no = no_existente(partes[1])
-            if partes[2] == "derrubar":
+            acao = partes[2]
+            if acao == "derrubar":
                 rede.derrubar(id_no)
-            elif partes[2] == "reviver":
+            elif acao == "reviver":
                 rede.reviver(id_no)
+            elif acao == "mover":
+                rede.mover(id_no, corpo.get("x", 0), corpo.get("y", 0))
             else:
                 raise ErroHttp(404, "Ação inválida.")
+            return 200, {"ok": True}
+        if caminho == "/nos":
+            no = rede.adicionar(corpo.get("x", 500), corpo.get("y", 300))
+            return 200, {"ok": True, "id": no.id}
+        if caminho == "/derrubar":
+            for i in corpo.get("ids", []):
+                rede.derrubar(no_existente(str(i)))
+            return 200, {"ok": True}
+        if caminho == "/reviver":
+            for i in corpo.get("ids", []):
+                rede.reviver(no_existente(str(i)))
             return 200, {"ok": True}
         if caminho == "/reviver-todos":
             for i in list(rede.nos):
                 rede.reviver(i)
             return 200, {"ok": True}
+        if caminho == "/zerar":
+            rede.zerar()
+            return 200, {"ok": True}
         if caminho == "/reiniciar":
             rede.iniciar(corpo.get("total"))
+            return 200, {"ok": True}
+        if caminho == "/config":
+            cfg = rede.cfg
+            if "proporcao" in corpo:
+                cfg.proporcao = min(max(float(corpo["proporcao"]), 0.05), 0.5)
+            if "limite" in corpo:
+                cfg.limite = min(max(int(corpo["limite"]), 2), 30)
+            if "escala" in corpo:
+                cfg.escala = min(max(float(corpo["escala"]), 0.2), 4.0)
+            rede.evento(
+                f"Parâmetros: 1 superpar a cada {1 / cfg.proporcao:.0f} nós, "
+                f"limite de {cfg.limite} nós por superpar, latência ×{cfg.escala:g}.",
+                "info",
+            )
             return 200, {"ok": True}
 
     if metodo == "GET":

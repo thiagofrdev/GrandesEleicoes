@@ -19,7 +19,7 @@ from collections import Counter, deque
 from config import ALTURA, LARGURA, Config
 from no import No
 
-TIPOS_ELEICAO = {"ELEICAO", "OK", "NAO", "NOVO_SUPERPAR"}  # contam como custo da eleição
+TIPOS_ELEICAO = {"ELEICAO", "OK", "NAO", "NOVO_SUPERPAR"}
 
 
 def agora():
@@ -37,7 +37,6 @@ class Rede:
         self.eleicoes = {}        # grupo (id do superpar que caiu) -> registro
         self.ultimas = deque(maxlen=8)
         self.contador_fichas = 0
-        self.total_fichas = 0     # quantos superpares a rede deve ter (definido ao iniciar)
         self.versao = 0           # muda quando a topologia muda
         self._viz_versao = -1
         self._viz = {}
@@ -58,23 +57,35 @@ class Rede:
         total = max(4, min(int(total or self.cfg.total_inicial), 120))
         self.cfg.total_inicial = total
 
-        for i, (x, y) in enumerate(espalhar_pontos(total)):
-            self.nos[i] = No(i, x, y, self)
+        posicoes = espalhar_pontos(total)
+        chaves = random.sample(range(256), total) if total <= 256 else list(range(total))
+        for i, (x, y) in enumerate(posicoes):
+            self.nos[i] = No(i, x, y, self, chave=chaves[i])
         self.versao += 1
 
         # Como no texto: N fichas distribuídas por N nós escolhidos aleatoriamente.
-        self.total_fichas = self.cfg.alvo(total)
-        for i in random.sample(list(self.nos), self.total_fichas):
+        alvo = self.cfg.alvo(total)
+        for i in random.sample(list(self.nos), alvo):
             self.nos[i].receber_ficha(self.novo_id_ficha())
-        self.evento(
-            f"Rede iniciada com {total} nós e {self.total_fichas} fichas distribuídas ao acaso.", "info"
-        )
+        self.evento(f"Rede iniciada com {total} nós e {alvo} fichas distribuídas ao acaso.", "info")
         for no in self.nos.values():
             no.iniciar()
 
     def novo_id_ficha(self):
         self.contador_fichas += 1
         return f"F{self.contador_fichas}"
+
+    def adicionar(self, x, y):
+        novo_id = max(self.nos, default=-1) + 1
+        usadas = {n.chave for n in self.nos.values()}
+        livres = [c for c in range(256) if c not in usadas]
+        no = No(novo_id, clamp(x, 10, LARGURA - 10), clamp(y, 10, ALTURA - 10), self,
+                chave=random.choice(livres) if livres else novo_id)
+        self.nos[novo_id] = no
+        self.versao += 1
+        no.iniciar()
+        self.evento(f"Nó {novo_id} entrou na rede (capacidade {no.capacidade}).", "info")
+        return no
 
     # ---------- ações do painel ----------
 
@@ -83,6 +94,7 @@ class Rede:
         if not no.vivo:
             return
         era_superpar = no.papel == "superpar"
+        era_coord = era_superpar and no.coordenador == no.id
         clientes = len(no.clientes)
         no.derrubar()
         self.versao += 1
@@ -93,9 +105,10 @@ class Rede:
                 "participantes": set(), "tamanho": clientes,
                 "vivos": sum(1 for n in self.nos.values() if n.vivo),
             }
-            self.evento(
-                f"Superpar {id_no} foi derrubado ({clientes} nós no grupo dele ficam órfãos).", "queda"
-            )
+            texto = f"Superpar {id_no} foi derrubado ({clientes} nós no grupo dele ficam órfãos)."
+            if era_coord:
+                texto += " Ele também era o coordenador."
+            self.evento(texto, "queda")
         else:
             self.evento(f"Nó {id_no} foi derrubado.", "queda")
 
@@ -106,6 +119,12 @@ class Rede:
         no.reviver()
         self.versao += 1
         self.evento(f"Nó {id_no} voltou à rede.", "info")
+
+    def mover(self, id_no, x, y):
+        no = self.nos[id_no]
+        no.x = clamp(x, 10, LARGURA - 10)
+        no.y = clamp(y, 10, ALTURA - 10)
+        self.versao += 1
 
     # ---------- entrega de mensagens ----------
 
@@ -200,7 +219,7 @@ class Rede:
             "eleito",
         )
 
-    def estado(self, desde=0):
+    def estado(self, desde=0, gossip=False):
         vivos = [n for n in self.nos.values() if n.vivo]
         superpares = [n for n in vivos if n.papel == "superpar"]
         fichas = [n for n in vivos if n.ficha]
@@ -220,10 +239,12 @@ class Rede:
             math.hypot(a.x - b.x, a.y - b.y)
             for i, a in enumerate(superpares) for b in superpares[i + 1:]
         ]
+        votos = Counter(n.coordenador for n in superpares if n.coordenador is not None)
+        coordenador = votos.most_common(1)[0][0] if votos else None
 
         mensagens = [
             m for m in self.mensagens
-            if m[0] > desde and m[3] != "FICHA"  # o gossip é demais para desenhar
+            if m[0] > desde and (gossip or m[3] != "FICHA")
         ][-500:]
 
         ultima = None
@@ -236,17 +257,19 @@ class Rede:
             "agora": agora(),
             "config": self.cfg.como_dict(),
             "nos": [n.estado() for n in sorted(self.nos.values(), key=lambda n: n.id)],
+            "vizinhos": sorted({tuple(sorted((a, b))) for a in self._todos_viz() for b in self.vizinhos(a)}),
             "mensagens": mensagens,
             "seq": self.seq_msg,
             "contadores": dict(self.contadores),
             "eventos": list(self.eventos)[-40:],
             "eleicao": ultima,
+            "coordenador": coordenador,
             "metricas": {
                 "vivos": len(vivos),
                 "total": len(self.nos),
                 "superpares": len(superpares),
                 "fichas": len(fichas),
-                "alvo": self.total_fichas,
+                "alvo": self.cfg.alvo(len(vivos)),
                 "raio": raio,
                 "latencia_media": sum(latencias) / len(latencias) if latencias else None,
                 "latencia_max": max(latencias) if latencias else None,
@@ -256,8 +279,19 @@ class Rede:
             },
         }
 
+    def _todos_viz(self):
+        self.vizinhos(-1)  # garante o cálculo
+        return list(self._viz)
+
+    def zerar(self):
+        self.contadores.clear()
+
 
 # ---------- funções auxiliares ----------
+
+def clamp(v, a, b):
+    return max(a, min(b, float(v)))
+
 
 def fmt(segundos):
     return f"{segundos:.1f}".replace(".", ",")
