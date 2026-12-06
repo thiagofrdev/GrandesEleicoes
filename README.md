@@ -159,4 +159,4 @@ GrandesEleicoes/
 | Nome | GitHub |
 |---|---|
 | Thiago Ferreira Ribeiro | [@thiagofrdev](https://github.com/thiagofrdev) |
-| GabryelleBeatriz Duarte Moraes | [@GabryelleDart](https://github.com/GabryelleDart) |
+| Gabryelle Beatriz Duarte Moraes | [@GabryelleDart](https://github.com/GabryelleDart) |
