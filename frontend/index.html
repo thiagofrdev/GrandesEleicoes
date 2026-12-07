@@ -12,7 +12,10 @@
       <h1>Eleições em sistemas de grande escala</h1>
       <p>Seleção de superpares com fichas e força de repulsão</p>
     </div>
-    <div id="conexao" class="conexao">conectando…</div>
+    <div class="topo-dir">
+      <div id="pc-info" class="conexao" hidden></div>
+      <div id="conexao" class="conexao">conectando…</div>
+    </div>
   </header>
 
   <main>
@@ -26,6 +29,8 @@
           <label><input type="checkbox" data-opc="forcas" checked> forças</label>
           <label><input type="checkbox" data-opc="vizinhos"> vizinhos</label>
           <label><input type="checkbox" data-opc="gossip"> gossip</label>
+          <label><input type="checkbox" data-opc="heartbeat" checked> heartbeat</label>
+          <label id="opc-pc" hidden><input type="checkbox" data-opc="pc" checked> PC</label>
           <label><input type="checkbox" data-opc="capacidade" checked> capacidade</label>
           <button id="btn-adicionar" class="leve">+ Adicionar nó</button>
         </div>
@@ -82,7 +87,7 @@
             <input id="in-limite" type="number" min="2" max="30" value="8">
           </label>
           <label class="param">Latência <span id="lbl-escala">×1</span>
-            <input id="in-escala" type="range" min="0.25" max="3" step="0.25" value="1">
+            <input id="in-escala" type="range" min="0.25" max="10" step="0.25" value="1">
           </label>
         </div>
 

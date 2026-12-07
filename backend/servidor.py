@@ -4,6 +4,11 @@ Só usa a biblioteca padrão do Python (3.10 ou mais novo): não precisa de pip.
 
     python backend/servidor.py            # abre em http://localhost:8000
     PORTA=9000 python backend/servidor.py # outra porta
+
+Em dois PCs da mesma rede (veja par.py):
+
+    PC 1:  python backend/servidor.py                  # espera o PC 2 na porta 9000
+    PC 2:  PAR=<IP do PC 1> python backend/servidor.py # conecta no PC 1
 """
 
 import asyncio
@@ -16,15 +21,18 @@ from urllib.parse import parse_qs
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+from par import Ligacao  # noqa: E402
 from rede import Rede  # noqa: E402
 
 PORTA = int(os.environ.get("PORTA", "8000"))
 HOST = os.environ.get("HOST", "0.0.0.0")
+PAR = os.environ.get("PAR", "").strip()            # IP do PC 1 (só no PC 2)
+PORTA_PAR = int(os.environ.get("PORTA_PAR", "9000"))
 DIR_FRONTEND = Path(
     os.environ.get("DIR_FRONTEND") or Path(__file__).resolve().parents[1] / "frontend"
 ).resolve()
 
-rede = Rede()
+rede = Rede(pc=2 if PAR else 1)
 
 
 class ErroHttp(Exception):
@@ -67,7 +75,7 @@ def rotear(metodo, caminho, query, corpo):
             return 200, {"ok": True}
         if caminho == "/nos":
             no = rede.adicionar(corpo.get("x", 500), corpo.get("y", 300))
-            return 200, {"ok": True, "id": no.id}
+            return 200, {"ok": True, "id": no.id if no else None}
         if caminho == "/derrubar":
             for i in corpo.get("ids", []):
                 rede.derrubar(no_existente(str(i)))
@@ -87,18 +95,7 @@ def rotear(metodo, caminho, query, corpo):
             rede.iniciar(corpo.get("total"))
             return 200, {"ok": True}
         if caminho == "/config":
-            cfg = rede.cfg
-            if "proporcao" in corpo:
-                cfg.proporcao = min(max(float(corpo["proporcao"]), 0.05), 0.5)
-            if "limite" in corpo:
-                cfg.limite = min(max(int(corpo["limite"]), 2), 30)
-            if "escala" in corpo:
-                cfg.escala = min(max(float(corpo["escala"]), 0.2), 4.0)
-            rede.evento(
-                f"Parâmetros: 1 superpar a cada {1 / cfg.proporcao:.0f} nós, "
-                f"limite de {cfg.limite} nós por superpar, latência ×{cfg.escala:g}.",
-                "info",
-            )
+            rede.configurar(corpo)
             return 200, {"ok": True}
 
     if metodo == "GET":
@@ -160,9 +157,11 @@ async def tratar(reader, writer):
 
 
 async def principal():
+    rede.ligacao = Ligacao(rede, PORTA_PAR, PAR or None)
     rede.iniciar()
     servidor = await asyncio.start_server(tratar, HOST, PORTA)
-    print(f"Grandes Eleições rodando: abra http://localhost:{PORTA}", flush=True)
+    print(f"Grandes Eleições rodando no PC {rede.pc}: abra http://localhost:{PORTA}", flush=True)
+    await rede.ligacao.iniciar()
     async with servidor:
         await servidor.serve_forever()
 

@@ -55,6 +55,9 @@ class Grupo:
         if self.vivo and resposta and resposta.get("tipo") == "ACEITO":
             antigo = self.superpar
             self.superpar = sp
+            # Se esse superpar cair um dia, é uma eleição nova (mesmo que o id dele
+            # já tenha caído antes e voltado).
+            self.resolvidos.discard(sp)
             self.membros = resposta["membros"]
             self.ficha_do_grupo = resposta["ficha"]
             if antigo is not None and antigo != sp:

@@ -34,6 +34,12 @@ header p { margin: 0; opacity: .8; }
 .conexao { font-size: 13px; padding: 4px 10px; border-radius: 999px; background: #374151; white-space: nowrap; }
 .conexao.ok { background: #065f46; }
 .conexao.erro { background: #991b1b; }
+.topo-dir { display: flex; gap: 8px; align-items: center; }
+.conexao.pc1 { background: #0f766e; }
+.conexao.pc2 { background: #be185d; }
+.tag-pc { display: inline-block; font-size: 10px; font-weight: 700; color: #fff; border-radius: 4px; padding: 0 4px; margin-right: 4px; }
+.tag-pc.pc1 { background: #0f766e; }
+.tag-pc.pc2 { background: #be185d; }
 
 main {
   display: grid;

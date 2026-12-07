@@ -23,7 +23,8 @@ let aba = "grafo";
 let adicionando = false;
 let dhtN = 4;              // quantos superpares na visão DHT
 const sel = new Set();
-const opc = { forcas: true, vizinhos: false, gossip: false, capacidade: true };
+const opc = { forcas: true, vizinhos: false, gossip: false, capacidade: true, heartbeat: true, pc: true };
+const COR_PC = { 1: "#0f766e", 2: "#be185d" };
 const posLocal = new Map(); // posições enquanto o usuário arrasta
 let arrasto = null;        // { id, moveu, inicio } ou { caixa: {x0,y0,x1,y1} }
 let ultimoEnvioMover = 0;
@@ -67,6 +68,7 @@ async function atualizar() {
     conexao.textContent = "ao vivo";
     conexao.className = "conexao ok";
     for (const id of [...sel]) if (!E.nos.some((n) => n.id === id)) sel.delete(id);
+    desenharPc();
     desenharLateral();
   } catch {
     conexao.textContent = "sem conexão";
@@ -161,6 +163,7 @@ function desenhar() {
     if (aba !== "grafo") break; // a visão DHT é estática: as mensagens são da simulação geométrica
     if (m.t0 > t) continue;
     if (!opc.gossip && m.tipo === "FICHA") continue;
+    if (!opc.heartbeat && (m.tipo === "PING" || m.tipo === "PONG")) continue;
     const a = mapa.get(m.de), b = mapa.get(m.para);
     if (!a || !b) continue;
     const pa = posicao(a), pb = posicao(b);
@@ -346,8 +349,11 @@ function desenharNos(partes, mapa, t) {
       partes.push(`<rect x="${dx - 4}" y="${dy - 4}" width="8" height="8" fill="#f59e0b" stroke="#fff" stroke-width="1.2" transform="rotate(45 ${dx} ${dy})"/>`);
     }
     // capacidade (aptidão na eleição) ou chave (DHT)
-    if (aba === "grafo" && opc.capacidade) {
-      partes.push(`<text x="${p.x}" y="${p.y + r + 11}" text-anchor="middle" font-size="9" fill="#6b7280">cap ${n.cap}</text>`);
+    const mostraPc = E.par && E.par.dividida && opc.pc;
+    if (aba === "grafo" && (opc.capacidade || mostraPc)) {
+      const pc = mostraPc ? `<tspan font-weight="700" fill="${COR_PC[n.pc]}">PC${n.pc}</tspan>` : "";
+      const cap = opc.capacidade ? `cap ${n.cap}` : "";
+      partes.push(`<text x="${p.x}" y="${p.y + r + 11}" text-anchor="middle" font-size="9" fill="#6b7280">${pc}${pc && cap ? " · " : ""}${cap}</text>`);
     } else if (aba === "dht") {
       const ang = (n.chave / 256) * 2 * Math.PI - Math.PI / 2;
       partes.push(`<text x="${p.x + 26 * Math.cos(ang)}" y="${p.y + 26 * Math.sin(ang) + 3}" text-anchor="middle" font-size="9" fill="#6b7280">${n.chave}</text>`);
@@ -465,6 +471,7 @@ function desenharSelecao(mapa) {
       ["Ficha", n.ficha ?? "–"],
       n.papel === "superpar" ? ["Clientes", n.clientes.length ? n.clientes.join(", ") : "nenhum"] : ["Superpar", n.superpar ?? "nenhum"],
       ["Coordenador que conhece", n.coordenador ?? "–"],
+      ...(E.par && E.par.dividida ? [["Roda no", `PC ${n.pc}${n.pc === E.pc ? " (este)" : ""}`]] : []),
       ["Posição", `(${Math.round(n.x)}, ${Math.round(n.y)})`],
       ["Chave DHT", `${n.chave} = ${n.chave.toString(2).padStart(8, "0")}`],
     ];
@@ -522,12 +529,28 @@ function desenharContadores() {
   document.getElementById("contadores").innerHTML = html + `</table>`;
 }
 
+// Em qual PC este painel roda e se o outro PC está conectado.
+function desenharPc() {
+  const el = document.getElementById("pc-info");
+  const par = E.par;
+  document.getElementById("opc-pc").hidden = !(par && par.dividida);
+  if (!par || !par.ativo) { el.hidden = true; return; }
+  el.hidden = false;
+  el.className = `conexao pc${E.pc}`;
+  const outro = E.pc === 1 ? 2 : 1;
+  const qtd = par.nos_por_pc || {};
+  el.textContent = par.conectado
+    ? `PC ${E.pc} (este): ${qtd[E.pc] || 0} nós · PC ${outro}: ${qtd[outro] || 0} nós`
+    : E.pc === 1 ? "PC 1 · esperando o PC 2" : "PC 2 · procurando o PC 1";
+}
+
 function desenharEventos() {
   const t = agoraServidor();
   const lista = [...E.eventos].reverse().map((e) => {
     const s = Math.max(0, Math.round(t - e.t));
     const quando = s < 60 ? `${s}s` : `${Math.floor(s / 60)}min`;
-    return `<div class="evento ${e.tipo}"><small>${quando}</small>${esc(e.texto)}</div>`;
+    const tag = E.par && E.par.dividida && e.pc ? `<span class="tag-pc pc${e.pc}">PC ${e.pc}</span>` : "";
+    return `<div class="evento ${e.tipo}"><small>${quando}</small>${tag}${esc(e.texto)}</div>`;
   }).join("");
   document.getElementById("eventos").innerHTML = `<h2>O que aconteceu</h2><div class="eventos">${lista}</div>`;
 }

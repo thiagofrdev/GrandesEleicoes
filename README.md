@@ -51,11 +51,12 @@ Ele só age se a situação durar alguns segundos, porque o gossip demora para r
 
 A aba **Visão DHT** mostra a técnica baseada em DHT. Cada nó tem uma chave de 8 bits. Com N superpares desejados, os primeiros k = ⌈log₂ N⌉ bits definem a região. O superpar de um nó é o responsável por `chave AND máscara` (o sucessor dessa chave no anel). Derrube o superpar de uma região e a responsabilidade passa sozinha para o próximo nó vivo. Essa aba é calculada no navegador a partir dos nós vivos: serve para comparar as duas técnicas.
 
-## Precisa de duas máquinas?
+## Uma máquina ou duas
 
-**Não.** Tudo roda em uma máquina e em um único processo. Cada nó é um ator independente: ele guarda o próprio estado e só fala com os outros por mensagens. A rede entrega essas mensagens com atraso proporcional à distância e não entrega nada para nó derrubado (quem perguntou espera um timeout). Nenhum nó lê o estado de outro. O que é "visão global" (métricas, contadores, eventos) serve só para o painel.
+Cada nó é um ator independente: ele guarda o próprio estado e só fala com os outros por mensagens. A rede entrega essas mensagens com atraso proporcional à distância e não entrega nada para nó derrubado (quem perguntou espera um timeout). Nenhum nó lê o estado de outro. O que é "visão global" (métricas, contadores, eventos) serve só para o painel.
 
-Duas máquinas não mudariam o algoritmo. Só trariam problemas de rede e firewall no dia da apresentação.
+- **Uma máquina:** todos os nós rodam num processo só.
+- **Duas máquinas na mesma rede:** a rede é dividida. Os nós da metade esquerda do mapa rodam no PC 1 e os da direita no PC 2. Mensagem entre nós do mesmo PC fica nele; entre PCs diferentes, vai pela rede de verdade (TCP, porta 9000). O painel de cada PC mostra a rede inteira, com a marca **PC1** ou **PC2** embaixo de cada nó, e o terminal de cada PC mostra o que acontece com os nós dele. Se um PC sai do ar, os nós dele aparecem como derrubados no outro, e quem sobrou se reorganiza sozinho.
 
 ## Como rodar
 
@@ -81,13 +82,27 @@ Abra http://localhost:8000. Para desligar: `Ctrl+C` e depois `docker compose dow
 
 Mudou o backend? `docker compose restart` (ou pare e rode de novo o `python`). Mudou o front? Basta recarregar a página.
 
+### Em dois PCs
+
+Os dois precisam estar na mesma rede (mesmo Wi-Fi, por exemplo) e ter o projeto.
+
+1. **PC 1:** rode normalmente, `python backend/servidor.py`. Descubra o IP dele com `ipconfig` (Windows) e anote o "Endereço IPv4", algo como `192.168.0.10`.
+2. **PC 2:** rode apontando para o PC 1:
+   ```powershell
+   $env:PAR="192.168.0.10"; python backend/servidor.py
+   ```
+   (no Linux/macOS: `PAR=192.168.0.10 python3 backend/servidor.py`; com Docker: `$env:PAR="192.168.0.10"; docker compose up --build`).
+3. Em cada PC, abra http://localhost:8000. Quando o PC 2 conecta, a rede é remontada e dividida entre os dois. O canto superior direito do painel mostra quantos nós rodam em cada PC.
+
+Se o PC 2 fica em "procurando o PC 1": confira o IP e libere o Python no firewall do PC 1 (o Windows pergunta na primeira vez; marque "Redes privadas"). A porta usada entre os PCs é a 9000.
+
 ## Como usar o painel
 
 - **Arrastar um nó** muda a posição dele, e portanto as latências. As fichas podem se mover e os nós podem trocar de grupo.
 - **Clicar** seleciona um nó. **Arrastar no fundo** seleciona vários. **Delete** (ou o botão *Derrubar*) derruba os selecionados.
 - **+ Adicionar nó** cria um nó novo no ponto em que você clicar.
-- **Forças** mostra as setas de repulsão e a zona de cada ficha. **Vizinhos** mostra as ligações da rede de sobreposição. **Gossip** mostra as mensagens `FICHA` (são muitas).
-- Os **parâmetros** (porção de superpares, limite por superpar e velocidade da latência) mudam com a simulação rodando.
+- **Forças** mostra as setas de repulsão e a zona de cada ficha. **Vizinhos** mostra as ligações da rede de sobreposição. **Gossip** mostra as mensagens `FICHA` (são muitas). **Heartbeat** mostra os `PING`/`PONG` (desmarque para a tela ficar mais limpa). **PC** (em dois PCs) mostra onde cada nó roda.
+- Os **parâmetros** (porção de superpares, limite por superpar e latência de ×0,25 a ×10) mudam com a simulação rodando. Latência alta deixa as mensagens lentas o bastante para acompanhar.
 
 ## Roteiro de demonstração
 
@@ -110,6 +125,7 @@ GrandesEleicoes/
 │   ├── Dockerfile
 │   ├── servidor.py       # rotas HTTP e entrada do programa
 │   ├── rede.py           # entrega mensagens (latência = distância), métricas e eventos
+│   ├── par.py            # ligação entre os dois PCs (quando roda em duas máquinas)
 │   ├── no.py             # O NÓ: estado, ciclo de vida e entrada das mensagens (comece por aqui)
 │   ├── fichas.py         # fichas, gossip e repulsão (quem vira superpar)
 │   ├── grupo.py          # entrar no grupo do superpar mais próximo e heartbeat
